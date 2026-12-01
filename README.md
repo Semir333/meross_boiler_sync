@@ -31,6 +31,11 @@ Fully localized in over 15 languages (including English, Hungarian, German, Fren
 
 ## 📋 Version History
 
+### Version 3.3
+
+TRV restart reading fix
+Hysteresis heat request fix
+
 ### Version 3.2
 
 Learning methoad always cancellation bugfix

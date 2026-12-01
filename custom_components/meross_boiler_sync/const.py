@@ -94,6 +94,12 @@ VALVE_REOPEN_MARGIN = 0.2  # °C
 # fűtést is (a jelentése tehát valódi: a Meross LAN a hub-szelepeknél a motor pozíciójából adja, és ha a hub ezt nem küldi,
 # a szelep mindig "nem fűt"), és a saját mérése nincs ennyivel a célja alatt (ilyenkor a szelep nyitna: a jelentés elavult)
 VALVE_ACTION_TRUST_SECONDS = 24 * 3600
+# 2.19.4: a szelep motor-pozíció szenzorának (Meross LAN "Motor position") és "Patch hvacaction" kapcsolójának keresése: ha nincs
+# meg, ennyi idő múlva keresi újra (a felhasználó közben bekapcsolhatja); ha megvan, ritkábban ellenőrzi
+VALVE_ENT_RETRY_SECONDS = 10 * 60
+VALVE_ENT_RECHECK_SECONDS = 60 * 60
+# 2.19.4: ha a szelep fűt / nem fűt jelentése ennyi ideje ellentmond a motor állásának, a TRV-naplóba egyszer beírja (a motor dönt)
+VALVE_DISAGREE_LOG_SECONDS = 15 * 60
 VALVE_IDLE_DOUBT = 1.0  # °C
 DEFAULT_MIN_SWITCH_TIME = 5  # perc (2.19: 3 helyett 5; a rövid ciklus a gázkazánnak árt)
 DEFAULT_BOILER_ON_TEMP = 35  # °C, 0 = nem módosítjuk a kazán célhőmérsékletét
@@ -361,8 +367,16 @@ BOILER_FAIL_ISSUE_AFTER = 3  # ennyi egymás utáni sikertelen / nem követett p
 # a hőmérsékletnek változnia kell; ha ugyanazon az eszközön a páratartalom-mérő jelent, az eszköz él (a hőmérséklet tényleg áll).
 SENSOR_STUCK_SECONDS = 45 * 60
 # szelep-zárás (a szelep-emelés tükörképe)
-CUT_START_MARGIN = 0.3  # °C: ennyivel a (tényleges) cél fölött indul
-CUT_RELEASE_MARGIN = 0.1  # °C: eddig tart (hiszterézis)
+# 2.19.3: a szoba SAJÁT leállási pontjához mérünk (a cél, a tanult maradékhő miatt esetleg korábban): ott áll le a szoba saját
+# fűtése is, és a más szoba miatt járó kazán se fűtse tovább. Korábban a cél + 0,3 °C-nál indult; a radiátor maradékhőjével
+# így a szoba 0,7–1 °C-kal is túlfutott, mert a Meross szelep a saját célján (a 0,5 °C-os lépcső és a saját szabályzása
+# miatt) akár teljesen nyitva lehet.
+CUT_START_MARGIN = 0.0  # °C: ennyivel a leállási pont fölött indul (0 = a leállási ponton)
+CUT_RELEASE_MARGIN = 0.2  # °C: amíg a szoba ennyivel a leállási pont alá nem hűl, tart (hiszterézis)
+# 2.19.3: a szelepet csak akkor hagyja ki, ha a saját mérése legalább ennyivel a célja fölött van (magától is zárva). A "nem
+# fűt" jelentésre és a cél körüli mérésre nem hagyatkozik: a szelep a célján is lehet nagyrészt nyitva, a jelentése pedig a
+# Meross LAN változatától és beállításától függ (5.x: mindig "nem fűt"; a hvacaction-javító kapcsolóval: cél > mérés)
+CUT_SKIP_MARGIN = 1.0  # °C
 CUT_DROP = 3.0  # °C: ennyivel állítja lejjebb a szelep célját (a legnagyobb TRV eltolás mellett is zár)
 CUT_MAX_SECONDS = 30 * 60  # legfeljebb ennyi ideig tartja egyben: utána visszaállít, hogy a szelep saját menetrendje érvényesülhessen
 CUT_PAUSE_SECONDS = 5 * 60  # visszaállítás után ennyi ideig nem zár újra (a szelep jelentse a valódi célját)

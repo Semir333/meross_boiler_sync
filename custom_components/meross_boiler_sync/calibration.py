@@ -457,6 +457,44 @@ def _is_tracker(entry: Any) -> bool:
     return key == "tracked_sensor" or "tracked_sensor" in uid or "tracked_sensor" in entry.entity_id.lower()
 
 
+def _motor_entry(entry: Any) -> bool:
+    """2.19.4: a Meross LAN hub-szelep "Motor position" szenzora (motorCurLocation: a motor állása impulzusban, 0 = zárva)."""
+    uid = (getattr(entry, "unique_id", None) or "").lower()
+    name = (getattr(entry, "original_name", None) or "").lower()
+    return "motorcurlocation" in uid or entry.entity_id.lower().endswith("_motor_position") or name == "motor position"
+
+
+def _patch_entry(entry: Any) -> bool:
+    """2.19.4: a Meross LAN "Patch hvacaction" kapcsolója. Bekapcsolva a szelep "fűt / nem fűt" jelentése a cél és a mérés
+    összevetése (fűt, ha a cél nagyobb a mérésnél), nem a motor állása."""
+    uid = (getattr(entry, "unique_id", None) or "").lower()
+    return "patch_hvacaction" in uid or "patch_hvacaction" in entry.entity_id.lower()
+
+
+def discover_valve_state_entities(hass: Any, valve_id: str) -> dict[str, Any]:
+    """2.19.4: a szelep valódi állapotához tartozó entitások ugyanazon az eszközön: a motor-pozíció szenzor (ha be van
+    kapcsolva), az, hogy van-e kikapcsolt motor-pozíció szenzor, és a "Patch hvacaction" kapcsoló.
+    {motor, motor_disabled, patch}"""
+    info: dict[str, Any] = {"motor": None, "motor_disabled": False, "patch": None}
+    try:
+        registry = er.async_get(hass)
+        entry = registry.async_get(valve_id)
+        device_id = getattr(entry, "device_id", None) if entry is not None else None
+        if device_id:
+            for item in er.async_entries_for_device(registry, device_id, include_disabled_entities=True):
+                disabled = bool(getattr(item, "disabled", False))
+                if item.domain == "sensor" and _motor_entry(item):
+                    if disabled:
+                        info["motor_disabled"] = True
+                    elif info["motor"] is None:
+                        info["motor"] = item.entity_id
+                elif item.domain == "switch" and not disabled and _patch_entry(item):
+                    info["patch"] = item.entity_id
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("%s: a motor-pozíció szenzor keresése nem sikerült: %s", valve_id, err)
+    return info
+
+
 def discover_entities(hass: Any, valve_id: str) -> dict[str, Any]:
     """A szelep kalibráció szám-entitása és (ha van) a külső követés választója: {number, tracker, reason}."""
     info: dict[str, Any] = {"number": None, "tracker": None, "reason": "not_found"}
@@ -664,12 +702,24 @@ class Calibrator:
         elif self._boiler_idle_since is None:
             self._boiler_idle_since = now_ts
 
-    @staticmethod
-    def _track_idle(cal: ValveCal, state: Any, now_ts: float) -> None:
-        """Mióta nem nyitott a szelep (kikapcsolt, vagy a saját jelentése szerint tétlen)."""
-        quiet = state is not None and (
-            state.state == "off" or state.attributes.get("hvac_action") in ("idle", "off")
-        )
+    def _track_idle(self, cal: ValveCal, valve_id: str, state: Any, now_ts: float) -> None:
+        """Mióta nem nyitott a szelep (kikapcsolt, vagy a saját jelentése szerint tétlen).
+
+        2.19.4: ha a szelepnek van motor-pozíció szenzora, az dönt (0 = zárva): a szelep "nem fűt" jelentése a Meross LAN
+        változatától és beállításától függően nem a motor állása (a felhasználónál a 37 %-ra nyitott szelep is "nem fűt"-et
+        jelentett), és így a mérés meleg radiátor mellett is elindulhatott. Ha a "Patch hvacaction" kapcsoló be van
+        kapcsolva, a jelentés a cél és a mérés összevetése: arra nem épít (ilyenkor csak a kazán csendes ideje számít)."""
+        motor = self.ctl._valve_motor(valve_id, now_ts) if state is not None else None
+        if state is None:
+            quiet = False
+        elif motor is not None:
+            quiet = motor <= 0
+        elif state.state == "off":
+            quiet = True
+        else:
+            quiet = state.attributes.get("hvac_action") in ("idle", "off") and not self.ctl._valve_action_patched(
+                valve_id, now_ts
+            )
         if not quiet:
             cal.idle_since = None
         elif cal.idle_since is None:
@@ -873,7 +923,7 @@ class Calibrator:
         ctl = self.ctl
         state = ctl.hass.states.get(valve_id)
         valid = state is not None and state.state not in (STATE_UNAVAILABLE, STATE_UNKNOWN)
-        self._track_idle(cal, state if valid else None, now_ts)
+        self._track_idle(cal, valve_id, state if valid else None, now_ts)
         self._sync_issue(valve_id, st.name, cal.suspended_until > now_ts, cal.suspended_until - now_ts)
         cal.proposed = None
         cal.drift = None

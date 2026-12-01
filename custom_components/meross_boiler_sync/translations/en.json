@@ -329,7 +329,15 @@
             "name": "Boiler demand tied to valve state (room switch)"
           },
           "valve_open_estimate": {
-            "name": "Valve estimated open (from its own reading)"
+            "name": "Valve open (as the valve reports, or estimated from its reading)"
+          },
+          "valve_open_basis": {
+            "name": "Valve state basis",
+            "state": {
+              "reported": "Reported by the valves (heating / idle)",
+              "estimate": "Estimated from the valve readings",
+              "mixed": "Mixed (reported and estimated)"
+            }
           },
           "boost_threshold": {
             "name": "Valve boost threshold (how far below target)"

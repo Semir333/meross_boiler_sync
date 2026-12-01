@@ -329,7 +329,15 @@
             "name": "Richiesta caldaia collegata allo stato della valvola (interruttore della stanza)"
           },
           "valve_open_estimate": {
-            "name": "Valvola probabilmente aperta (in base alla sua misura)"
+            "name": "Valvola aperta (come segnala la valvola o stimata dalla sua misura)"
+          },
+          "valve_open_basis": {
+            "name": "Base dello stato della valvola",
+            "state": {
+              "reported": "Segnalato dalle valvole (riscalda / non riscalda)",
+              "estimate": "Stimato dalle misure delle valvole",
+              "mixed": "Misto (segnalato e stimato)"
+            }
           },
           "boost_threshold": {
             "name": "Soglia di spinta della valvola (quanto sotto il target)"

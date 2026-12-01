@@ -210,8 +210,11 @@ from .const import (
     STORAGE_VERSION,
     SUMMER_HYSTERESIS,
     TRV_OFFSET_MAX,
+    VALVE_ACTION_TRUST_SECONDS,
     VALVE_ERROR_LOG_SECONDS,
+    VALVE_IDLE_DOUBT,
     VALVE_LOST_GRACE_SECONDS,
+    VALVE_REOPEN_MARGIN,
     VALVE_RETRY_STEPS,
     VALVE_TARGET_MAX,
     VALVE_TARGET_MIN,
@@ -343,6 +346,11 @@ def _median(values: list[float]) -> float:
     ordered = sorted(values)
     mid = len(ordered) // 2
     return ordered[mid] if len(ordered) % 2 else (ordered[mid - 1] + ordered[mid]) / 2
+
+
+# 2.19.2: a szelep `hvac_action` jelentése: fűt (nyitva) / nem fűt (zárva); minden más (vagy hiány) esetén becslünk
+_VALVE_ACTION_OPEN = frozenset({"heating", "preheating"})
+_VALVE_ACTION_CLOSED = frozenset({"idle", "off"})
 
 
 # 2.19.1: a fűtési alkalom vége és az elvetés oka (a TRV-naplóhoz; az attribútumokban a kódok szerepelnek)
@@ -502,6 +510,8 @@ class RoomStatus:
     # kazán hőigény a szelep állapotához kötve
     valve_demand_link: bool = False
     valve_open: bool = False
+    # 2.19.2: mi alapján: "reported" (a szelepek jelentése), "estimate" (a mérésük és a céljuk), "mixed"; None: nincs adat
+    valve_basis: str | None = None
     boiler_demand: bool = False
     # biztonsági funkciók
     sensor_stale: bool = False
@@ -807,6 +817,8 @@ class BoilerController:
         # 2.19: szelep-zárások: valve_id -> {original, cut, preset, ts, restoring, via, reason}
         self._cuts: dict[str, dict[str, Any]] = {}
         self._dry_cut: set[str] = set()
+        # 2.19.2: szelep -> mikor jelentett utoljára fűtést (`hvac_action`); a "nem fűt" jelentés csak ezután számít
+        self._valve_heat_seen: dict[str, float] = {}
         # szelep -> {"n": egymás utáni hibák, "until": eddig nem próbálkozunk újra (epoch)}
         self._cmd_fail: dict[str, dict[str, float]] = {}
         # szelepenként: mikor naplóztunk utoljára váratlan hibát (hogy ne ismétlődjön percenként)
@@ -2089,6 +2101,7 @@ class BoilerController:
         valve_temps: list[float] = []
         frost_reads: list[float] = []  # 2.19: a szelepek nyers mérései a fagyvédelemhez (a kikapcsolt szelepé is)
         pairs: list[tuple[float, float]] = []
+        reported: list[bool] = []  # 2.19.2: a szelep saját jelentése arról, hogy fűt-e (`hvac_action`)
         reachable = 0
         for valve_id in room[CONF_ROOM_VALVES]:
             state = self.hass.states.get(valve_id)
@@ -2103,6 +2116,9 @@ class BoilerController:
                 frost_reads.append(valve_current)
             if state.state == HVACMode.OFF:
                 continue
+            action = state.attributes.get("hvac_action")
+            if action in _VALVE_ACTION_OPEN:
+                self._valve_heat_seen[valve_id] = now_ts
             raw = self._valve_target(state)
             user_target = self._user_target(valve_id, raw) if raw is not None else None
             if user_target is not None:
@@ -2111,12 +2127,15 @@ class BoilerController:
                 SENSOR_TEMP_MIN <= valve_current <= SENSOR_TEMP_MAX
             ):
                 valve_current = None  # hibaérték (pl. 0 vagy 85 °C): nem hihető
+            report = self._valve_report(valve_id, action, valve_current, user_target, now_ts)
+            if report is not None:
+                reported.append(report)
             if valve_current is not None:
                 # 2.19: ha a szoba hőmérője helyett a szelep mérése vezérel, a kalibrációval szándékosan beállított
                 # eltolást visszaszámoljuk (a szelep saját szabályzását becslő `pairs` a nyers mérést kapja)
                 valve_temps.append(valve_current + self._valve_shift(st, valve_id))
-                if user_target is not None:
-                    pairs.append((valve_current, user_target))
+                if user_target is not None and report is None:
+                    pairs.append((valve_current, user_target))  # csak ahol a szelep jelentése nem dönt, ott becsülünk
 
         st.reachable = reachable > 0
         st.active = bool(targets)
@@ -2168,6 +2187,7 @@ class BoilerController:
         if not targets:
             st.calling = False
             st.valve_open = False
+            st.valve_basis = None
             self._reset_preheat_view(st)
             self._reset_residual(st)
             if frost:
@@ -2268,8 +2288,11 @@ class BoilerController:
         self._track_residual(st, was_calling, current, stop_at, now_ts)
 
         st.valve_open = (
-            self._valve_open(st.valve_open or resume, pairs) if st.valve_demand_link else False
+            self._valve_open(st.valve_open or resume, pairs, reported) if st.valve_demand_link else False
         )
+        st.valve_basis = (
+            ("mixed" if pairs else "reported") if reported else ("estimate" if pairs else None)
+        ) if st.valve_demand_link else None
         return st
 
     # ------------------------------------------------------------------ 2.19: kiesés, fagyvédelem, elakadt hőmérő
@@ -3660,13 +3683,45 @@ class BoilerController:
                 f"{st.window_delay_s / 60:g}",
             )
 
-    def _valve_open(self, previous: bool, pairs: list[tuple[float, float]]) -> bool:
-        """Becslés: a szelep a saját szabályzása szerint nyitva van-e (hiszterézissel)."""
-        if not pairs:
-            return True  # nincs adat: nem blokkoljuk a fűtést
-        if previous:
-            return any(cur < tgt for cur, tgt in pairs)
-        return any(cur < tgt - self.hysteresis for cur, tgt in pairs)
+    def _valve_open(
+        self, previous: bool, pairs: list[tuple[float, float]], reported: list[bool] | tuple[bool, ...] = ()
+    ) -> bool:
+        """Nyitva van-e a szoba legalább egy szelepe (a szelep állapotához kötött hőigényhez).
+
+        2.19.2: ha a szelep jelenti, hogy fűt-e (`hvac_action`; a Meross LAN a hub-szelepeknél a motor pozíciójából adja:
+        0 fölött "heating"), az dönt (a "nem fűt" jelentés feltételei: `_valve_report`). A korábbi becslés a szelep mérését és célját hasonlította, és a zárt szelepet csak
+        akkor vette újra nyitottnak, ha a mérése a szoba hiszterézisével a cél alá esett: 0,5-ös hiszterézisnél és a Meross
+        0,5 °C-os mérési lépcsőjénél ez 1 °C volt, ezért a szoba akkor sem kapott hőt, amikor a szelepei már nyitva voltak.
+
+        A jelentés nélküli szelepeknél marad a becslés: a nyitott szelep addig nyitott, amíg a mérése a célja alatt van; a
+        zárt szelep akkor nyit újra, ha a mérése `VALVE_REOPEN_MARGIN`-nal a célja alá esik."""
+        if any(reported):
+            return True
+        if pairs:
+            if previous and any(cur < tgt for cur, tgt in pairs):
+                return True
+            return any(cur < tgt - VALVE_REOPEN_MARGIN for cur, tgt in pairs)
+        return not reported  # nincs adat: nem blokkoljuk a fűtést; ha minden szelep jelentette, hogy nem fűt: zárva
+
+    def _valve_report(
+        self, valve_id: str, action: Any, current: float | None, target: float | None, now_ts: float
+    ) -> bool | None:
+        """2.19.2: a szelep saját jelentése arról, hogy fűt-e: True (nyitva), False (zárva), None (nem dönt: becsülni kell).
+
+        A "fűt" jelentés mindig dönt. A "nem fűt" csak akkor, ha a szelep `VALVE_ACTION_TRUST_SECONDS`-on belül jelentett már
+        fűtést (a Meross LAN a hub-szelepeknél a motor pozíciójából adja; ha a hub ezt nem küldi, vagy újraindulás után még nem
+        küldte, a szelep mindig "nem fűt", és erre a szoba sosem kapna hőt), és a saját mérése nincs `VALVE_IDLE_DOUBT`-tal
+        a célja alatt (ennyire hideg szobában a szelep nyitna: a jelentés valószínűleg elavult)."""
+        if action in _VALVE_ACTION_OPEN:
+            return True
+        if action not in _VALVE_ACTION_CLOSED:
+            return None
+        seen = self._valve_heat_seen.get(valve_id)
+        if seen is None or now_ts - seen > VALVE_ACTION_TRUST_SECONDS:
+            return None
+        if current is not None and target is not None and current <= target - VALVE_IDLE_DOUBT:
+            return None
+        return False
 
     def _room_boiler_demand(self, st: RoomStatus) -> bool:
         """A szoba kér-e hőt a kazántól (szelep állapothoz kötés esetén csak nyitott szelepnél)."""

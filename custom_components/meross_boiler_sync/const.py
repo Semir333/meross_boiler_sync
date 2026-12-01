@@ -87,6 +87,14 @@ MAX_VALVE_OFFSET_FIELDS = 8
 
 # --- alapértékek
 DEFAULT_HYSTERESIS = 0.3  # °C
+# 2.19.2: a fűtési állapotot nem jelentő szelep becslésénél: a zárt szelep akkor nyit újra, ha a saját mérése ennyivel a célja
+# alá esik (korábban a szoba hiszterézisével; 0,5-ös hiszterézisnél és a Meross 0,5 °C-os mérési lépcsőjénél ez 1 °C volt)
+VALVE_REOPEN_MARGIN = 0.2  # °C
+# 2.19.2: a szelep "nem fűt" jelentése (`hvac_action` idle/off) csak akkor dönt, ha a szelep ennyi időn belül jelentett már
+# fűtést is (a jelentése tehát valódi: a Meross LAN a hub-szelepeknél a motor pozíciójából adja, és ha a hub ezt nem küldi,
+# a szelep mindig "nem fűt"), és a saját mérése nincs ennyivel a célja alatt (ilyenkor a szelep nyitna: a jelentés elavult)
+VALVE_ACTION_TRUST_SECONDS = 24 * 3600
+VALVE_IDLE_DOUBT = 1.0  # °C
 DEFAULT_MIN_SWITCH_TIME = 5  # perc (2.19: 3 helyett 5; a rövid ciklus a gázkazánnak árt)
 DEFAULT_BOILER_ON_TEMP = 35  # °C, 0 = nem módosítjuk a kazán célhőmérsékletét
 DEFAULT_HUMIDITY_MAX_BOOST = 0.5  # °C, 0 = kikapcsolva (2.19: 1,0 helyett 0,5; szobánként felülírható)

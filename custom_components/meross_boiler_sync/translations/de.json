@@ -329,7 +329,15 @@
             "name": "Kesselanforderung an Ventilzustand gekoppelt (Raumschalter)"
           },
           "valve_open_estimate": {
-            "name": "Ventil vermutlich offen (nach eigener Messung)"
+            "name": "Ventil offen (laut Ventilmeldung oder nach eigener Messung geschätzt)"
+          },
+          "valve_open_basis": {
+            "name": "Grundlage des Ventilzustands",
+            "state": {
+              "reported": "Meldung der Ventile (heizt / heizt nicht)",
+              "estimate": "Geschätzt aus den Ventilmessungen",
+              "mixed": "Gemischt (Meldung und Schätzung)"
+            }
           },
           "boost_threshold": {
             "name": "Schwelle für Ventil-Anhebung (wie weit unter dem Ziel)"

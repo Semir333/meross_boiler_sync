@@ -329,7 +329,15 @@
             "name": "Demanda de la caldera vinculada al estado de la válvula (interruptor de la habitación)"
           },
           "valve_open_estimate": {
-            "name": "Válvula probablemente abierta (según su propia medición)"
+            "name": "Válvula abierta (según indica la válvula o estimado por su medición)"
+          },
+          "valve_open_basis": {
+            "name": "Base del estado de la válvula",
+            "state": {
+              "reported": "Indicado por las válvulas (calienta / no calienta)",
+              "estimate": "Estimado a partir de las mediciones de las válvulas",
+              "mixed": "Mixto (indicado y estimado)"
+            }
           },
           "boost_threshold": {
             "name": "Umbral de refuerzo de la válvula (cuánto por debajo del objetivo)"

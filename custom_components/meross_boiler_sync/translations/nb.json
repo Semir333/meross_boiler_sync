@@ -329,7 +329,15 @@
             "name": "Kjelens varmebehov koblet til ventilens tilstand (rombryter)"
           },
           "valve_open_estimate": {
-            "name": "Ventilen anslås å være åpen (etter egen måling)"
+            "name": "Ventilen åpen (ifølge ventilen eller anslått fra egen måling)"
+          },
+          "valve_open_basis": {
+            "name": "Grunnlag for ventilens tilstand",
+            "state": {
+              "reported": "Rapportert av ventilene (varmer / varmer ikke)",
+              "estimate": "Anslått fra ventilenes målinger",
+              "mixed": "Blandet (rapportert og anslått)"
+            }
           },
           "boost_threshold": {
             "name": "Terskel for ventilløft (hvor langt under målet)"

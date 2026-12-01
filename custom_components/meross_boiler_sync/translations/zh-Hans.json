@@ -329,7 +329,15 @@
             "name": "锅炉需求已与阀门状态关联（房间开关）"
           },
           "valve_open_estimate": {
-            "name": "阀门估计处于打开状态（根据其自身测量值）"
+            "name": "阀门打开（根据阀门报告或其自身测量值估计）"
+          },
+          "valve_open_basis": {
+            "name": "阀门状态依据",
+            "state": {
+              "reported": "阀门报告（加热/空闲）",
+              "estimate": "根据阀门测量值估计",
+              "mixed": "混合（报告与估计）"
+            }
           },
           "boost_threshold": {
             "name": "阀门强制开启阈值（低于目标多少）"

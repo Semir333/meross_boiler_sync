@@ -329,7 +329,15 @@
             "name": "Ketelvraag gekoppeld aan kraanstatus (kamerschakelaar)"
           },
           "valve_open_estimate": {
-            "name": "Kraan vermoedelijk open (volgens eigen meting)"
+            "name": "Kraan open (volgens de kraan of geschat uit eigen meting)"
+          },
+          "valve_open_basis": {
+            "name": "Basis van de kraanstatus",
+            "state": {
+              "reported": "Gemeld door de kranen (verwarmt / verwarmt niet)",
+              "estimate": "Geschat uit de metingen van de kranen",
+              "mixed": "Gemengd (gemeld en geschat)"
+            }
           },
           "boost_threshold": {
             "name": "Drempel voor kraanverhoging (hoever onder het doel)"

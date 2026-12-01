@@ -175,6 +175,8 @@ class RoomDemandSensor(_BaseSensor):
             "deviation": st.deviation,
             "valve_demand_link": st.valve_demand_link,
             "valve_open_estimate": st.valve_open if st.valve_demand_link else None,
+            # 2.19.2: mi alapján: a szelepek jelentése (`hvac_action`), a mérésük becslése, vagy vegyesen
+            "valve_open_basis": st.valve_basis if st.valve_demand_link else None,
             "boost_threshold": st.boost_threshold,
             "boost_delay_minutes": round(st.boost_delay_s / 60, 1),
             "release_margin": st.release_margin,

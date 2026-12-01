@@ -329,7 +329,15 @@
             "name": "Zapotrzebowanie kotła powiązane ze stanem zaworu (przełącznik pomieszczenia)"
           },
           "valve_open_estimate": {
-            "name": "Zawór prawdopodobnie otwarty (wg własnego pomiaru)"
+            "name": "Zawór otwarty (wg zgłoszenia zaworu lub szacowany z jego pomiaru)"
+          },
+          "valve_open_basis": {
+            "name": "Podstawa stanu zaworu",
+            "state": {
+              "reported": "Zgłoszony przez zawory (grzeje / nie grzeje)",
+              "estimate": "Szacowany z pomiarów zaworów",
+              "mixed": "Mieszany (zgłoszenie i szacunek)"
+            }
           },
           "boost_threshold": {
             "name": "Próg wymuszenia zaworu (o ile poniżej celu)"

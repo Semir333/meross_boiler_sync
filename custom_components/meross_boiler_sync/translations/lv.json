@@ -329,7 +329,15 @@
             "name": "Katla pieprasījums sasaistīts ar vārsta stāvokli (telpas slēdzis)"
           },
           "valve_open_estimate": {
-            "name": "Vārsts, visticamāk, atvērts (pēc paša mērījuma)"
+            "name": "Vārsts atvērts (pēc vārsta ziņojuma vai novērtēts pēc tā mērījuma)"
+          },
+          "valve_open_basis": {
+            "name": "Vārsta stāvokļa pamats",
+            "state": {
+              "reported": "Vārstu ziņojums (silda / nesilda)",
+              "estimate": "Novērtēts pēc vārstu mērījumiem",
+              "mixed": "Jaukts (ziņojums un novērtējums)"
+            }
           },
           "boost_threshold": {
             "name": "Vārsta pacelšanas slieksnis (cik zem mērķa)"

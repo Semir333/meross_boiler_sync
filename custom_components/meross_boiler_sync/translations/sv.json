@@ -329,7 +329,15 @@
             "name": "Pannans värmebehov kopplat till ventilens tillstånd (rumsbrytare)"
           },
           "valve_open_estimate": {
-            "name": "Ventilen bedöms vara öppen (enligt egen mätning)"
+            "name": "Ventilen öppen (enligt ventilen eller uppskattat från dess mätning)"
+          },
+          "valve_open_basis": {
+            "name": "Grund för ventilens tillstånd",
+            "state": {
+              "reported": "Rapporterat av ventilerna (värmer / värmer inte)",
+              "estimate": "Uppskattat från ventilernas mätningar",
+              "mixed": "Blandat (rapporterat och uppskattat)"
+            }
           },
           "boost_threshold": {
             "name": "Tröskel för ventilhöjning (hur långt under målet)"

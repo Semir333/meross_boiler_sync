@@ -211,14 +211,10 @@ from .const import (
     STORAGE_VERSION,
     SUMMER_HYSTERESIS,
     TRV_OFFSET_MAX,
-    VALVE_ACTION_TRUST_SECONDS,
-    VALVE_DISAGREE_LOG_SECONDS,
     VALVE_ENT_RECHECK_SECONDS,
     VALVE_ENT_RETRY_SECONDS,
     VALVE_ERROR_LOG_SECONDS,
-    VALVE_IDLE_DOUBT,
     VALVE_LOST_GRACE_SECONDS,
-    VALVE_REOPEN_MARGIN,
     VALVE_RETRY_STEPS,
     VALVE_TARGET_MAX,
     VALVE_TARGET_MIN,
@@ -822,14 +818,9 @@ class BoilerController:
         self._cuts: dict[str, dict[str, Any]] = {}
         self._dry_cut: set[str] = set()
         self._cut_skipped: set[str] = set()  # 2.19.3: a zárásból kihagyott (magától is zárt) szelepek: egyszer naplózzuk
-        # 2.19.2: szelep -> mikor jelentett utoljára fűtést (`hvac_action`); a "nem fűt" jelentés csak ezután számít
-        self._valve_heat_seen: dict[str, float] = {}
         # 2.19.4: szelep -> a motor-pozíció szenzor és a "Patch hvacaction" kapcsoló (keresés ideje szerint gyorsítótárazva)
         self._valve_ents: dict[str, dict[str, Any]] = {}
         self._patch_logged: set[str] = set()
-        # 2.19.4: mióta mond ellent a szelep fűt / nem fűt jelentése a motor állásának (a tartós ellentmondást egyszer naplózzuk)
-        self._valve_disagree: dict[str, float] = {}
-        self._valve_disagree_logged: set[str] = set()
         # szelep -> {"n": egymás utáni hibák, "until": eddig nem próbálkozunk újra (epoch)}
         self._cmd_fail: dict[str, dict[str, float]] = {}
         # szelepenként: mikor naplóztunk utoljára váratlan hibát (hogy ne ismétlődjön percenként)
@@ -2128,14 +2119,6 @@ class BoilerController:
                 frost_reads.append(valve_current)
             if state.state == HVACMode.OFF:
                 continue
-            action = state.attributes.get("hvac_action")
-            motor = self._valve_motor(valve_id, now_ts)
-            if self._valve_action_patched(valve_id, now_ts):
-                action = None  # 2.19.4: a "Patch hvacaction" jelentése a cél és a mérés összevetése, nem a szelep állapota
-            elif motor is not None:
-                self._check_disagree(valve_id, action, motor, now_ts)
-            if action in _VALVE_ACTION_OPEN:
-                self._valve_heat_seen[valve_id] = now_ts
             raw = self._valve_target(state)
             user_target = self._user_target(valve_id, raw) if raw is not None else None
             if user_target is not None:
@@ -2144,13 +2127,9 @@ class BoilerController:
                 SENSOR_TEMP_MIN <= valve_current <= SENSOR_TEMP_MAX
             ):
                 valve_current = None  # hibaérték (pl. 0 vagy 85 °C): nem hihető
-            if motor is not None:
-                report: bool | None = motor > 0  # 2.19.4: a motor állása a valódi adat (0 = zárva)
-                motor_used += 1
-            else:
-                report = self._valve_report(valve_id, action, valve_current, user_target, now_ts)
-            if report is not None:
-                reported.append(report)
+            # 2.19.5: a kazán hőigényéről (mint 2.19.1-ben) a szelep saját mérése és célja dönt; a fűt / nem fűt jelentés
+            # és a motor állása nem (2.19.2–2.19.4-ben döntött: egy kicsit nyitott szelep miatt is órákig járt a kazán)
+            report: bool | None = None
             if valve_current is not None:
                 # 2.19: ha a szoba hőmérője helyett a szelep mérése vezérel, a kalibrációval szándékosan beállított
                 # eltolást visszaszámoljuk (a szelep saját szabályzását becslő `pairs` a nyers mérést kapja)
@@ -3753,19 +3732,24 @@ class BoilerController:
         """Nyitva van-e a szoba legalább egy szelepe (a szelep állapotához kötött hőigényhez).
 
         2.19.2: ha a szelep jelenti, hogy fűt-e (`hvac_action`; a Meross LAN a hub-szelepeknél a motor pozíciójából adja:
-        0 fölött "heating"), az dönt (a "nem fűt" jelentés feltételei: `_valve_report`). A korábbi becslés a szelep mérését és célját hasonlította, és a zárt szelepet csak
+        0 fölött "heating"), az döntött (2.19.5-ben eltávolítva). A korábbi becslés a szelep mérését és célját hasonlította, és a zárt szelepet csak
         akkor vette újra nyitottnak, ha a mérése a szoba hiszterézisével a cél alá esett: 0,5-ös hiszterézisnél és a Meross
         0,5 °C-os mérési lépcsőjénél ez 1 °C volt, ezért a szoba akkor sem kapott hőt, amikor a szelepei már nyitva voltak.
 
         A jelentés nélküli szelepeknél marad a becslés: a nyitott szelep addig nyitott, amíg a mérése a célja alatt van; a
-        zárt szelep akkor nyit újra, ha a mérése `VALVE_REOPEN_MARGIN`-nal a célja alá esik."""
+        zárt szelep akkor nyit újra, ha a mérése `VALVE_REOPEN_MARGIN`-nal a célja alá esik.
+
+        2.19.5: VISSZAÁLLÍTVA a 2.19.1 szerinti működésre. A hívó jelentést nem ad át (`reported` üres): a szelep saját mérése
+        és célja dönt, és a zárt szelep a szoba hiszterézisével nyit újra. A 2.19.2–2.19.4 a jelentésre, majd a motor
+        állására épített, és ezzel egy kicsit nyitott szelep (vagy a több szelepes szoba egyetlen nyitott szelepe) miatt is
+        órákig járatta a kazánt (a Nappali −8 °C-ban 5 óra alatt +0,5 °C, a J szelep végig zárva)."""
         if any(reported):
             return True
         if pairs:
             if previous and any(cur < tgt for cur, tgt in pairs):
                 return True
-            return any(cur < tgt - VALVE_REOPEN_MARGIN for cur, tgt in pairs)
-        return not reported  # nincs adat: nem blokkoljuk a fűtést; ha minden szelep jelentette, hogy nem fűt: zárva
+            return any(cur < tgt - self.hysteresis for cur, tgt in pairs)  # 2.19.5: mint 2.19.1-ben
+        return not reported  # nincs adat: nem blokkoljuk a fűtést
 
     def _valve_state_ents(self, valve_id: str, now_ts: float) -> dict[str, Any]:
         """2.19.4: a szelep motor-pozíció szenzora és "Patch hvacaction" kapcsolója (gyorsítótárazva; a változást naplózza)."""
@@ -3778,13 +3762,14 @@ class BoilerController:
         old = info or {"motor": None, "motor_disabled": False}
         if found["motor"] and found["motor"] != old["motor"]:
             self._tlog(
-                "%s: a szelep valódi nyitását a motor-pozíció szenzorból olvasom (%s; 0 = zárva)",
+                "%s: a szelep valódi nyitását a motor-pozíció szenzorból olvasom a kalibráció csendes idejéhez és a "
+                "szelep-záráshoz (%s; 0 = zárva)",
                 self._valve_label(valve_id),
                 found["motor"],
             )
         elif not found["motor"] and old["motor"]:
             self._tlog(
-                "%s: a motor-pozíció szenzor (%s) már nem érhető el: a szelep jelentéséből és méréséből döntök",
+                "%s: a motor-pozíció szenzor (%s) már nem érhető el: a kalibráció a szelep jelentését használja",
                 self._valve_label(valve_id),
                 old["motor"],
             )
@@ -3816,28 +3801,6 @@ class BoilerController:
             return None
         return value if value >= 0 else None
 
-    def _check_disagree(self, valve_id: str, action: Any, motor: float, now_ts: float) -> None:
-        """2.19.4: a két adat egymást ellenőrzi. Ha a szelep fűt / nem fűt jelentése `VALVE_DISAGREE_LOG_SECONDS` ideje
-        ellentmond a motor állásának, a TRV-naplóba egyszer beírja; a döntés a motor állása (az a szelep valódi állapota, a
-        jelentés a Meross LAN változatától függően nem abból jön)."""
-        if action not in _VALVE_ACTION_OPEN and action not in _VALVE_ACTION_CLOSED:
-            self._valve_disagree.pop(valve_id, None)
-            return
-        if (motor > 0) == (action in _VALVE_ACTION_OPEN):
-            self._valve_disagree.pop(valve_id, None)
-            return
-        since = self._valve_disagree.setdefault(valve_id, now_ts)
-        if now_ts - since >= VALVE_DISAGREE_LOG_SECONDS - 1e-6 and valve_id not in self._valve_disagree_logged:
-            self._valve_disagree_logged.add(valve_id)
-            self._tlog(
-                "%s: a szelep %d perce \"%s\" jelentést ad, a motorja viszont %s (%s): a motor állása szerint döntök",
-                self._valve_label(valve_id),
-                round((now_ts - since) / 60),
-                "fűt" if action in _VALVE_ACTION_OPEN else "nem fűt",
-                "nyitva" if motor > 0 else "zárva",
-                f"{motor:g}",
-            )
-
     def _valve_action_patched(self, valve_id: str, now_ts: float) -> bool:
         """2.19.4: be van-e kapcsolva a szelepen a Meross LAN "Patch hvacaction" kapcsolója. Ilyenkor a szelep "fűt / nem
         fűt" jelentése a cél és a mérés összevetése (fűt, ha a cél nagyobb a mérésnél), nem a motor állása: a célján mérő,
@@ -3849,33 +3812,13 @@ class BoilerController:
             self._patch_logged.add(valve_id)
             self._tlog(
                 "%s: a Meross LAN \"Patch hvacaction\" kapcsolója be van kapcsolva: a szelep fűt / nem fűt jelentése így a cél "
-                "és a mérés összevetése, nem a motor állása; a plugin erre nem épít%s",
+                "és a mérés összevetése, nem a motor állása; a kalibráció csendes idejénél a plugin erre nem épít%s",
                 self._valve_label(valve_id),
-                "" if self._valve_state_ents(valve_id, now_ts)["motor"] else " (motor-pozíció szenzor nélkül a méréséből becsül)",
+                "" if self._valve_state_ents(valve_id, now_ts)["motor"] else " (motor-pozíció szenzor nélkül csak a kazán csendje számít)",
             )
         elif not patched:
             self._patch_logged.discard(valve_id)
         return patched
-
-    def _valve_report(
-        self, valve_id: str, action: Any, current: float | None, target: float | None, now_ts: float
-    ) -> bool | None:
-        """2.19.2: a szelep saját jelentése arról, hogy fűt-e: True (nyitva), False (zárva), None (nem dönt: becsülni kell).
-
-        A "fűt" jelentés mindig dönt. A "nem fűt" csak akkor, ha a szelep `VALVE_ACTION_TRUST_SECONDS`-on belül jelentett már
-        fűtést (a Meross LAN a hub-szelepeknél a motor pozíciójából adja; ha a hub ezt nem küldi, vagy újraindulás után még nem
-        küldte, a szelep mindig "nem fűt", és erre a szoba sosem kapna hőt), és a saját mérése nincs `VALVE_IDLE_DOUBT`-tal
-        a célja alatt (ennyire hideg szobában a szelep nyitna: a jelentés valószínűleg elavult)."""
-        if action in _VALVE_ACTION_OPEN:
-            return True
-        if action not in _VALVE_ACTION_CLOSED:
-            return None
-        seen = self._valve_heat_seen.get(valve_id)
-        if seen is None or now_ts - seen > VALVE_ACTION_TRUST_SECONDS:
-            return None
-        if current is not None and target is not None and current <= target - VALVE_IDLE_DOUBT:
-            return None
-        return False
 
     def _room_boiler_demand(self, st: RoomStatus) -> bool:
         """A szoba kér-e hőt a kazántól (szelep állapothoz kötés esetén csak nyitott szelepnél)."""

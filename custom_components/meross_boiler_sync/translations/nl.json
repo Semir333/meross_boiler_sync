@@ -329,7 +329,7 @@
             "name": "Ketelvraag gekoppeld aan kraanstatus (kamerschakelaar)"
           },
           "valve_open_estimate": {
-            "name": "Kraan open (volgens de kraan of geschat uit eigen meting)"
+            "name": "Kraan open (geschat uit eigen meting en doel)"
           },
           "valve_open_basis": {
             "name": "Basis van de kraanstatus",

@@ -329,7 +329,7 @@
             "name": "Kesselanforderung an Ventilzustand gekoppelt (Raumschalter)"
           },
           "valve_open_estimate": {
-            "name": "Ventil offen (laut Ventilmeldung oder nach eigener Messung geschätzt)"
+            "name": "Ventil offen (geschätzt aus eigener Messung und Ziel)"
           },
           "valve_open_basis": {
             "name": "Grundlage des Ventilzustands",

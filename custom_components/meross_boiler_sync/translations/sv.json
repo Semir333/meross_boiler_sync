@@ -329,7 +329,7 @@
             "name": "Pannans värmebehov kopplat till ventilens tillstånd (rumsbrytare)"
           },
           "valve_open_estimate": {
-            "name": "Ventilen öppen (enligt ventilen eller uppskattat från dess mätning)"
+            "name": "Ventilen öppen (uppskattat från dess mätning och mål)"
           },
           "valve_open_basis": {
             "name": "Grund för ventilens tillstånd",

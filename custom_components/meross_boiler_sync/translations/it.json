@@ -329,7 +329,7 @@
             "name": "Richiesta caldaia collegata allo stato della valvola (interruttore della stanza)"
           },
           "valve_open_estimate": {
-            "name": "Valvola aperta (come segnala la valvola o stimata dalla sua misura)"
+            "name": "Valvola aperta (stimata dalla sua misura e dal target)"
           },
           "valve_open_basis": {
             "name": "Base dello stato della valvola",

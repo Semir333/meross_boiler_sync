@@ -329,7 +329,7 @@
             "name": "Kazán hőigény a szelep állapotához kötve (szobai kapcsoló)"
           },
           "valve_open_estimate": {
-            "name": "A szelep nyitva (a saját jelentése vagy a mérése alapján)"
+            "name": "A szelep nyitva (a saját mérése és célja alapján)"
           },
           "valve_open_basis": {
             "name": "A szelep állapotának forrása",

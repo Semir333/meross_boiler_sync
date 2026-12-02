@@ -329,7 +329,7 @@
             "name": "Boiler demand tied to valve state (room switch)"
           },
           "valve_open_estimate": {
-            "name": "Valve open (as the valve reports, or estimated from its reading)"
+            "name": "Valve open (estimated from its own reading and target)"
           },
           "valve_open_basis": {
             "name": "Valve state basis",

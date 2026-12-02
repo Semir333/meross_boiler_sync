@@ -329,7 +329,7 @@
             "name": "Demande de chaudière liée à l’état de la vanne (interrupteur de la pièce)"
           },
           "valve_open_estimate": {
-            "name": "Vanne ouverte (selon la vanne ou estimé d’après sa mesure)"
+            "name": "Vanne ouverte (estimée d’après sa mesure et sa consigne)"
           },
           "valve_open_basis": {
             "name": "Base de l’état de la vanne",

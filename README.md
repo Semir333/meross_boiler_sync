@@ -31,7 +31,7 @@ Fully localized in over 15 languages (including English, Hungarian, German, Fren
 
 ## 📋 Version History
 
-### Version 3.3-3.4
+### Version 3.3-3.5
 
 TRV restart reading fix
 Hysteresis heat request fix
